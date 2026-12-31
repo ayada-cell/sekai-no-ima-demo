@@ -1,4 +1,4 @@
-世界のいま v0.7 — Third-party software / model notices
+世界のいま v0.8 — Third-party software / model notices
 
 OpenCV.js runtime: OpenCV 4.10.0, built and distributed by @techstark/opencv-js 4.10.0-release.1.
 Source and package: https://github.com/TechStark/opencv-js
@@ -12,6 +12,8 @@ https://github.com/opencv/opencv/tree/4.10.0/data/haarcascades
 - haarcascade_profileface.xml -> privacy-profile-v07.xml
 - haarcascade_russian_plate_number.xml -> privacy-plate-v07.xml
 OpenCV 4.10.0 project license follows; existing individual file copyright notices are preserved.
+- lbpcascade_frontalface.xml -> privacy-lbp-v08.xml
+Source: https://github.com/opencv/opencv/blob/4.10.0/data/lbpcascades/lbpcascade_frontalface.xml
 Plate model is trained for Russian plates; international detection accuracy is not established.
 
 ===== OpenCV 4.10.0 LICENSE =====

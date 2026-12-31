@@ -1,19 +1,44 @@
-/* v0.7: cache public app shell and the versioned detector assets only. Never cache photos. */
-const CACHE='sekai-no-ima-static-v07';
-const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
-const MODELS=['./privacy-worker-v07.js','./privacy-cv-v07.js','./privacy-front-v07.xml','./privacy-profile-v07.xml','./privacy-plate-v07.xml'];
+/* 世界のいま v0.8. Cache only public, explicitly listed static assets. */
+const BUILD=8;
+const CACHE='sekai-no-ima-static-v08';
+const MODEL_CACHE='sekai-no-ima-models-public';
 const root=new URL('./',self.registration.scope);
-const shellURLs=new Set(SHELL.map(p=>new URL(p,root).href));
-const modelURLs=new Set(MODELS.map(p=>new URL(p,root).href));
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(p=>new Request(new URL(p,root),{cache:'reload'})))).then(()=>self.skipWaiting()));});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('sekai-no-ima-static-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
-self.addEventListener('fetch',e=>{
- const req=e.request;
- if(req.method!=='GET'||(!shellURLs.has(req.url)&&!modelURLs.has(req.url)))return;
- e.respondWith((async()=>{
+const urlFor=p=>new URL(p,root).href;
+const SHELL=['./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+const MODELS=['./privacy-worker-v07.js','./privacy-cv-v07.js','./privacy-front-v07.xml','./privacy-profile-v07.xml','./privacy-plate-v07.xml','./privacy-worker-v08.js','./privacy-lbp-v08.xml'];
+const SHELL_URLS=new Set(SHELL.map(urlFor)),MODEL_URLS=new Set(MODELS.map(urlFor));
+const indexURL=urlFor('./index.html'),rootURL=urlFor('./');
+const MARKER='<meta name="app-build" content="'+BUILD+'">';
+async function verifiedIndex(response){return response.ok&&(await response.clone().text()).includes(MARKER);}
+self.addEventListener('install',event=>{
+ event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);
-  if(modelURLs.has(req.url)){const existing=await cache.match(req);if(existing)return existing;}
-  try{const response=await fetch(req);if(response.ok)await cache.put(req,response.clone()).catch(()=>{});return response;}
-  catch{const cached=await cache.match(req);return cached||Response.error();}
+  const response=await fetch(new Request(indexURL,{cache:'reload'}));
+  if(!await verifiedIndex(response))throw Error('page and worker versions differ');
+  await cache.put(indexURL,response.clone());await cache.put(rootURL,response.clone());
+  await cache.addAll(SHELL.map(p=>new Request(urlFor(p),{cache:'reload'})));
  })());
+});
+// Existing app pages decide when it is safe to switch workers.
+self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE_UPDATE')event.waitUntil(self.skipWaiting());});
+self.addEventListener('activate',event=>{
+ event.waitUntil((async()=>{
+  const target=await caches.open(MODEL_CACHE);
+  const keys=await caches.keys();
+  // Reuse the old public models without downloading them again.
+  for(const key of keys){if(!key.startsWith('sekai-no-ima-static-')||key===CACHE)continue;try{const old=await caches.open(key);for(const url of MODEL_URLS){if(await target.match(url))continue;const cached=await old.match(url);if(cached)await target.put(url,cached);}}catch(e){}}
+  await Promise.all(keys.filter(k=>k.startsWith('sekai-no-ima-static-')&&k!==CACHE).map(k=>caches.delete(k)));
+  await self.clients.claim();
+ })());
+});
+self.addEventListener('fetch',event=>{
+ const req=event.request;
+ if(req.method!=='GET')return;
+ const u=new URL(req.url);if(u.origin!==root.origin)return;
+ // Version manifest and cache-busted verification requests are always network-only.
+ if(u.pathname===new URL('./app-version.json',root).pathname||u.searchParams.has('release_check'))return;
+ const navigation=req.mode==='navigate'&&(u.pathname===root.pathname||u.pathname===new URL('./index.html',root).pathname);
+ if(navigation){event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const response=await fetch(req,{cache:'no-store'});if(response.ok){if(await verifiedIndex(response)){await cache.put(rootURL,response.clone()).catch(()=>{});await cache.put(indexURL,response.clone()).catch(()=>{});}return response;}throw Error('network page unavailable');}catch(e){return await cache.match(indexURL)||Response.error();}})());return;}
+ if(MODEL_URLS.has(req.url)){event.respondWith((async()=>{const cache=await caches.open(MODEL_CACHE);const existing=await cache.match(req.url);if(existing)return existing;const response=await fetch(req);if(response.ok)await cache.put(req.url,response.clone()).catch(()=>{});return response;})());return;}
+ if(SHELL_URLS.has(req.url)){event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const response=await fetch(req);if(response.ok)await cache.put(req.url,response.clone()).catch(()=>{});return response;}catch(e){return await cache.match(req.url)||Response.error();}})());}
 });
