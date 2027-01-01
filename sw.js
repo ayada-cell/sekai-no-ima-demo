@@ -1,6 +1,6 @@
-/* 世界のいま v0.8. Cache only public, explicitly listed static assets. */
-const BUILD=8;
-const CACHE='sekai-no-ima-static-v08';
+/* 世界のいま v0.9. Cache only public, explicitly listed static assets. */
+const BUILD=9;
+const CACHE='sekai-no-ima-static-v09';
 const MODEL_CACHE='sekai-no-ima-models-public';
 const root=new URL('./',self.registration.scope);
 const urlFor=p=>new URL(p,root).href;
